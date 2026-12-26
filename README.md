@@ -31,12 +31,28 @@
   
 **Automatic (recommended)**
 ```shell
-echo "deb [trusted=yes arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" \
+sudo apt install -y ca-certificates curl gnupg
+sudo install -d -m 0755 /etc/apt/keyrings
+key_file="$(mktemp)"
+curl -fsSL https://chrisjbawden.github.io/cockpit-dockermanager/cockpit-dockermanager.asc \
+  -o "$key_file"
+gpg --show-keys --with-fingerprint "$key_file"
+# Check the fingerprint against the repository maintainer's published fingerprint.
+sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/cockpit-dockermanager.gpg \
+  "$key_file"
+sudo chmod 0644 /etc/apt/keyrings/cockpit-dockermanager.gpg
+rm "$key_file"
+
+echo "deb [signed-by=/etc/apt/keyrings/cockpit-dockermanager.gpg arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" \
   | sudo tee /etc/apt/sources.list.d/cockpit-dockermanager.list
 
 sudo apt update
 sudo apt install dockermanager
 ```
+
+For existing installations, replace the old source entry with the command above;
+do not keep a second entry using `trusted=yes`. The signing key is trusted only
+for this repository, not globally.
 <details>
   <summary><strong>Manual</strong></summary>
 
@@ -149,6 +165,40 @@ makepkg -si
 
 
 ---
+
+### APT repository signing (maintainers)
+
+APT verifies `InRelease` (or `Release.gpg`) and then the package hashes recorded
+in the signed metadata. Individual `.deb` signatures are not required.
+
+Before running **Generate APT + RPM Repo Metadata**, configure:
+
+- Repository secret `APT_SIGNING_PRIVATE_KEY`: the ASCII-armored private signing
+  key, exported securely with `gpg --armor --export-secret-keys FULL_FINGERPRINT`.
+- Repository secret `APT_SIGNING_PASSPHRASE`: its passphrase (omit for an
+  unencrypted key).
+- Repository variable `APT_SIGNING_KEY_FINGERPRINT`: the full primary key
+  fingerprint, without spaces, from `gpg --list-secret-keys --with-fingerprint`.
+
+Use a dedicated signing key with a signing-capable key or subkey. Keep the
+private key out of the repository and logs, limit access to these secrets, and
+retain a secure backup. Publish the public fingerprint through a trusted channel
+so users can verify the downloaded key before importing it.
+
+The workflow exports only the selected public key to
+`docs/cockpit-dockermanager.asc`, signs both metadata formats, and verifies both
+signatures before committing or deploying. Missing secrets, an unavailable key,
+or a signing failure stop publication. The temporary GPG home is removed on exit.
+The Pages workflow also verifies the signatures before publishing, including
+when it is triggered by documentation changes.
+
+Run the metadata workflow manually for the first signed publication, then check
+that the Pages site serves `cockpit-dockermanager.asc`,
+`dists/stable/InRelease`, and `dists/stable/Release.gpg` before advertising the
+new installation instructions. For a fork, enable GitHub Pages using GitHub
+Actions and replace the upstream base URL in the installation instructions with
+your fork's Pages URL. When rotating keys, distribute the new public key to
+clients before switching the signing fingerprint.
 
 ### Changelog
 
