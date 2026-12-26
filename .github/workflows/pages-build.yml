@@ -37,13 +37,7 @@ jobs:
 
       - name: Verify APT repository signatures
         shell: bash
-        run: |
-          set -euo pipefail
-          key_dir="$(mktemp -d)"
-          trap 'rm -rf -- "$key_dir"' EXIT
-          gpg --batch --dearmor --output "$key_dir/repository.gpg" docs/cockpit-dockermanager.asc
-          gpgv --keyring "$key_dir/repository.gpg" docs/dists/stable/InRelease
-          gpgv --keyring "$key_dir/repository.gpg" docs/dists/stable/Release.gpg docs/dists/stable/Release
+        run: bash .github/scripts/verify-apt-repository.sh docs
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
