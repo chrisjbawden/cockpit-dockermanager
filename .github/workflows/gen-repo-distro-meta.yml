@@ -1,6 +1,12 @@
 name: Generate APT + RPM Repo Metadata
 
 on:
+  workflow_call:
+    secrets:
+      APT_SIGNING_PRIVATE_KEY:
+        required: true
+      APT_SIGNING_PASSPHRASE:
+        required: false
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,7 +23,7 @@ permissions:
 
 concurrency:
   group: repo-metadata-and-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-repo-metadata:
@@ -27,6 +33,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Wait for repository changes to settle
@@ -106,7 +113,7 @@ jobs:
 
       - name: Commit and push changes
         env:
-          BRANCH_NAME: ${{ github.ref_name }}
+          BRANCH_NAME: main
         shell: bash
         run: |
           set -euo pipefail

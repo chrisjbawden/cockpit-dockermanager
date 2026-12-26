@@ -74,6 +74,14 @@ jobs:
           cp "${PKG_NAME}_${VERSION}_all.deb" "${PKG_NAME}-${VERSION}.deb"
           cp "${PKG_NAME}_${VERSION}_all.deb" "${PKG_NAME}.deb"
 
+      - name: Upload APT package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apt-package
+          path: dockermanager-canary_${{ github.event.inputs.version }}_all.deb
+          if-no-files-found: error
+          overwrite: true
+
       - name: Install RPM build tools
         run: |
           set -euo pipefail
@@ -233,3 +241,27 @@ jobs:
               --prerelease \
               --target "${GITHUB_SHA}"
           fi
+
+  publish-apt-package:
+    needs: build-canary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: apt-package
+          path: ${{ runner.temp }}/apt-package
+      - name: Publish package to APT
+        run: bash .github/scripts/publish-apt-package.sh "$RUNNER_TEMP/apt-package"
+
+  publish-apt-repository:
+    needs: publish-apt-package
+    uses: ./.github/workflows/gen-repo-distro-meta.yml
+    secrets: inherit
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
