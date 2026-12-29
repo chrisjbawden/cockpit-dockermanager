@@ -41,22 +41,56 @@ test('APT repository signing with disposable keys and isolated APT state', () =>
     const privateKey = run('gpg', [...gpg, '--armor', '--export-secret-keys', fingerprint],
       { env, input: passphrase });
 
-    const docs = join(root, 'work/docs');
+    const work = join(root, 'work');
+    const docs = join(work, 'docs');
     cpSync(join(checkout, 'docs/dists'), join(docs, 'dists'), { recursive: true });
+    const origin = join(root, 'origin.git');
+    run('git', ['init', '--bare', '--initial-branch=main', origin]);
+    run('git', ['init', '--initial-branch=main'], { cwd: work });
+    run('git', ['config', 'user.name', 'APT Test'], { cwd: work });
+    run('git', ['config', 'user.email', 'test@example.invalid'], { cwd: work });
+    run('git', ['add', 'docs'], { cwd: work });
+    run('git', ['commit', '-m', 'Initial APT repository'], { cwd: work });
+    run('git', ['remote', 'add', 'origin', origin], { cwd: work });
+    run('git', ['push', '-u', 'origin', 'main'], { cwd: work });
+    const publish = (artifact, succeeds = true) => run('bash', [
+      join(checkout, '.github/scripts/publish-apt-package.sh'), artifact
+    ], { cwd: work, succeeds });
+    for (const name of ['dockermanager', 'dockermanager-canary']) {
+      const build = join(root, `${name}-build`);
+      mkdirSync(join(build, 'DEBIAN'), { recursive: true });
+      writeFileSync(join(build, 'DEBIAN/control'),
+        `Package: ${name}\nVersion: 99.0.0\nArchitecture: all\n` +
+        'Maintainer: APT Test <test@example.invalid>\nDescription: Disposable test package\n');
+      const artifact = join(root, `${name}-artifact`);
+      mkdirSync(artifact);
+      run('dpkg-deb', ['--build', '--root-owner-group', build,
+        join(artifact, `${name}_99.0.0_all.deb`)]);
+      publish(artifact);
+      const published = `docs/dists/stable/main/binary-all/${name}_99.0.0_all.deb`;
+      assert.equal(run('git', ['--git-dir', origin, 'cat-file', '-t',
+        `main:${published}`]).trim(), 'blob');
+      const previous = run('git', ['rev-parse', 'HEAD'], { cwd: work });
+      publish(artifact);
+      assert.equal(run('git', ['rev-parse', 'HEAD'], { cwd: work }), previous);
+    }
+    const invalidArtifact = join(root, 'invalid-artifact');
+    mkdirSync(invalidArtifact);
+    publish(invalidArtifact, false);
+    writeFileSync(join(invalidArtifact, 'invalid.deb'), 'not a Debian package');
+    publish(invalidArtifact, false);
+    writeFileSync(join(invalidArtifact, 'second.deb'), 'not a Debian package');
+    publish(invalidArtifact, false);
+    assert.equal(run('git', ['status', '--porcelain'], { cwd: work }), '');
+    console.log('PASS: stable/canary build artifacts reach APT; duplicate publication is safe; invalid artifacts fail');
+
     const stable = join(docs, 'dists/stable');
     const releasePath = join(stable, 'Release');
     const inlinePath = join(stable, 'InRelease');
     const detachedPath = join(stable, 'Release.gpg');
     writeFileSync(inlinePath, 'stale signature');
     writeFileSync(detachedPath, 'stale signature');
-    const workflow = readFileSync(join(checkout,
-      '.github/workflows/gen-repo-distro-meta.yml'), 'utf8');
-    const generation = workflow.match(
-      /      - name: Generate APT Packages and Release\n        shell: bash\n        run: \|\n([\s\S]*?)(?=\n      - name:)/
-    );
-    assert.ok(generation, 'Exercise the existing inline metadata-generation step');
-    run('bash', ['-c', generation[1].replace(/^          /gm, '')],
-      { cwd: join(root, 'work') });
+    script('generate', docs);
     assert.equal(existsSync(inlinePath), false);
     assert.equal(existsSync(detachedPath), false);
     const release = readFileSync(releasePath, 'utf8');
@@ -131,8 +165,10 @@ test('APT repository signing with disposable keys and isolated APT state', () =>
     update();
     const downloads = join(root, 'downloads');
     mkdirSync(downloads);
-    run('apt-get', [...apt, 'download', 'dockermanager'], { cwd: downloads });
-    assert.ok(readdirSync(downloads).some((file) => file.endsWith('.deb')));
+    run('apt-get', [...apt, 'download', 'dockermanager', 'dockermanager-canary'],
+      { cwd: downloads });
+    assert.deepEqual(readdirSync(downloads).sort(),
+      ['dockermanager-canary_99.0.0_all.deb', 'dockermanager_99.0.0_all.deb']);
     console.log('PASS: real APT update and package download with signed-by');
 
     const original = readFileSync(inlinePath, 'utf8');

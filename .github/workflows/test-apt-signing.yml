@@ -5,17 +5,23 @@ on:
   push:
     paths:
       - '.github/scripts/*apt-repository.sh'
+      - '.github/scripts/publish-apt-package.sh'
       - '.github/tests/test-apt-signing.mjs'
       - '.github/workflows/gen-repo-distro-meta.yml'
       - '.github/workflows/pages-build.yml'
       - '.github/workflows/test-apt-signing.yml'
+      - '.github/workflows/build-packages.yml'
+      - '.github/workflows/build-canary-packages.yml'
   pull_request:
     paths:
       - '.github/scripts/*apt-repository.sh'
+      - '.github/scripts/publish-apt-package.sh'
       - '.github/tests/test-apt-signing.mjs'
       - '.github/workflows/gen-repo-distro-meta.yml'
       - '.github/workflows/pages-build.yml'
       - '.github/workflows/test-apt-signing.yml'
+      - '.github/workflows/build-packages.yml'
+      - '.github/workflows/build-canary-packages.yml'
 
 permissions:
   contents: read
@@ -36,7 +42,7 @@ jobs:
           sudo apt-get install -y apt-utils gnupg shellcheck
 
       - name: Lint repository scripts
-        run: shellcheck .github/scripts/*apt-repository.sh
+        run: shellcheck .github/scripts/*apt-repository.sh .github/scripts/publish-apt-package.sh
 
       - name: Verify signing with disposable keys and isolated APT state
         run: node --test .github/tests/test-apt-signing.mjs

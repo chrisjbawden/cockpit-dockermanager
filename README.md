@@ -193,10 +193,9 @@ makepkg -si
 APT verifies `InRelease` (or `Release.gpg`) and then the package hashes recorded
 in the signed metadata. Individual `.deb` signatures are not required.
 
-Configure signing before merging these changes into `main`, then run
-**Generate APT + RPM Repo Metadata** manually for the first signed publication.
-Without signing configuration, metadata generation fails safely and does not
-publish unsigned metadata.
+Configure signing before merging these changes into `main`, since the merge
+automatically triggers **Generate APT + RPM Repo Metadata**. A merge without
+signing configuration fails safely and does not publish unsigned metadata.
 
 Create a dedicated key on a trusted machine, or use an existing suitable key:
 
@@ -228,7 +227,8 @@ The Pages workflow also verifies the signatures before publishing, including
 when it is triggered by documentation changes.
 
 Ensure **Settings > Pages > Source** is set to **GitHub Actions**. After merging,
-run the metadata workflow manually and check the metadata and Pages runs. Confirm
+check the automatic metadata and Pages runs, or run the metadata workflow
+manually for the first signed publication. Confirm
 that the Pages site serves `cockpit-dockermanager.asc`,
 `dists/stable/InRelease`, and `dists/stable/Release.gpg` before advertising the
 new installation instructions. For a fork, enable GitHub Pages using GitHub
@@ -238,17 +238,29 @@ clients before switching the signing fingerprint.
 
 #### Publishing new APT package versions
 
-Creating a GitHub Release does not automatically add its packages to the APT
-repository. The release-building workflows upload `.deb` and `.rpm` assets
-without individual signatures.
+Run **Build Packages (DEB + RPM)** for a stable release or **Build CANARY
+Packages (DEB + RPM)** for a canary release with the desired version. After the
+existing build and GitHub Release steps succeed, the workflow automatically
+publishes its `.deb` to `docs/dists/stable/main/binary-all/` on `main`, then calls
+**Generate APT + RPM Repo Metadata** to sign and deploy the updated repository.
 
-To publish a new `.deb` through APT, add it to
+This explicit workflow call is required because commits pushed with
+`GITHUB_TOKEN` do not trigger another workflow. Both stable and canary packages
+use the existing `stable main` APT repository; their package names remain
+`dockermanager` and `dockermanager-canary`.
+
+Creating a GitHub Release manually outside these build workflows does not
+publish to APT. To publish an externally built `.deb`, add it to
 `docs/dists/stable/main/binary-all/` and push that change to `main`. This triggers
 metadata regeneration, GPG signing, verification, and Pages deployment.
 Once deployment succeeds, users can run `sudo apt update` and
 `sudo apt install dockermanager` to install the version with APT signature and
 package-hash verification. An already installed package can be updated with
 `sudo apt install --only-upgrade dockermanager`.
+
+The build workflows still upload `.deb` and `.rpm` release assets without
+individual signatures. APT authenticates its `.deb` packages through the signed
+repository metadata; direct release downloads and RPM signing remain separate.
 
 ### Changelog
 
