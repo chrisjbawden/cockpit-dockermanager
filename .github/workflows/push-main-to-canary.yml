@@ -1,4 +1,4 @@
-name: Sync Canary with Main
+name: sync canary to main
 
 on:
   workflow_dispatch:
@@ -9,16 +9,38 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: main   # checkout main branch
+          ref: main
 
-      - name: Push main → canary
+      - name: Sync filtered main to canary
+        shell: bash
         run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin refs/heads/canary:refs/remotes/origin/canary
+          CANARY_SHA="$(git rev-parse origin/canary)"
+
           git checkout -B canary main
-          git push origin canary --force
+
+          # Verify required files exist
+          test -f LICENSE
+          test -f dockermanager/manifest.json
+
+          # Remove everything except application source and licence
+          git rm -r --ignore-unmatch -- . ':(exclude)dockermanager' ':(exclude)LICENSE'
+
+          # Commit cleanup
+          if ! git diff --cached --quiet; then
+            git commit -m "Keep canary limited to application source and licence"
+          fi
+
+          # Push filtered branch to canary
+          git push --force-with-lease="refs/heads/canary:$CANARY_SHA" origin HEAD:refs/heads/canary
