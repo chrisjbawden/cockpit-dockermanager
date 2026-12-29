@@ -91,7 +91,8 @@ jobs:
           mkdir -p rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
           cp -rT dockermanager rpmbuild/SOURCES/dockermanager
-          cp LICENSE rpmbuild/SOURCES/LICENSE
+          #cp LICENSE rpmbuild/SOURCES/LICENSE
+          git show origin/main:LICENSE > rpmbuild/SOURCES/LICENSE
 
           cat > rpmbuild/SPECS/dockermanager-canary.spec <<EOF
           Name:           dockermanager-canary
