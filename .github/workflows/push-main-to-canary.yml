@@ -1,4 +1,4 @@
-name: sync canary to main
+name: sync main to canary
 
 on:
   workflow_dispatch:
