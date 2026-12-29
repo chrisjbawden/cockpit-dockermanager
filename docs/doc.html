@@ -81,9 +81,30 @@
             <h4>Ubuntu</h4>
         
             <h5>Automatic (recommended)</h5>
+            <div class="callout">
+              <b>Signed APT repository:</b>
+              <code>https://chrisjbawden.github.io/cockpit-dockermanager</code>
+              (suite <code>stable</code>, component <code>main</code>).
+              The maintainer must configure the signing key and deploy signed metadata
+              before these instructions work; merging the signing changes alone is not enough.
+              See the
+              <a href="https://github.com/chrisjbawden/cockpit-dockermanager#apt-repository-signing-maintainers">README's APT repository signing section</a>
+              for maintainer setup.
+            </div>
             <ol>
-              <li>Add the APT repository</li>
-              <pre><code class="bash">echo "deb [trusted=yes arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" | sudo tee /etc/apt/sources.list.d/cockpit-dockermanager.list</code></pre>
+              <li>Download the repository signing key and check its fingerprint against the maintainer's published fingerprint</li>
+              <pre><code class="bash">sudo apt install -y ca-certificates curl gnupg
+sudo install -d -m 0755 /etc/apt/keyrings
+key_file="$(mktemp)"
+curl -fsSL https://chrisjbawden.github.io/cockpit-dockermanager/cockpit-dockermanager.asc -o "$key_file"
+gpg --show-keys --with-fingerprint "$key_file"</code></pre>
+              <p>Do not import the key if the maintainer's full fingerprint is unavailable or does not match.</p>
+
+              <li>Install the verified key and add the APT repository (replace any existing entry using <code>trusted=yes</code>)</li>
+              <pre><code class="bash">sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/cockpit-dockermanager.gpg "$key_file"
+sudo chmod 0644 /etc/apt/keyrings/cockpit-dockermanager.gpg
+rm "$key_file"
+echo "deb [signed-by=/etc/apt/keyrings/cockpit-dockermanager.gpg arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" | sudo tee /etc/apt/sources.list.d/cockpit-dockermanager.list</code></pre>
         
               <li>Update and install</li>
               <pre><code class="bash">sudo apt update</code></pre>
@@ -91,9 +112,20 @@
         
               <li>If Cockpit is already open, refresh your browser.</li>
             </ol>
+            <p>
+              <code>signed-by</code> scopes the key to this repository while retaining
+              normal APT signature and package-hash verification. If downloading the
+              key or running <code>apt update</code> fails, stop and resolve the problem;
+              do not restore <code>trusted=yes</code> or allow unauthenticated packages.
+            </p>
         
             <details>
               <summary><strong>Scripted</strong></summary>
+              <p>
+                Direct GitHub Release downloads do not use APT repository verification
+                and are not individually signed by this workflow. Use the APT method
+                above for verified installation.
+              </p>
               <ol>
                 <li>Run the following in a terminal</li>
                 <pre><code class="bash">curl -L -o dockermanager.deb https://github.com/chrisjbawden/cockpit-dockermanager/releases/download/latest/dockermanager.deb && sudo dpkg -i dockermanager.deb && rm dockermanager.deb</code></pre>
