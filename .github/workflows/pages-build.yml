@@ -26,10 +26,18 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Metadata is committed after the triggering SHA.
+          ref: main
+
+      - name: Verify APT repository signatures
+        shell: bash
+        run: bash .github/scripts/verify-apt-repository.sh docs
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

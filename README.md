@@ -30,15 +30,53 @@
     <dd>
   
 **Automatic (recommended)**
+
+The APT repository is hosted at
+`https://chrisjbawden.github.io/cockpit-dockermanager` (suite `stable`, component
+`main`). These instructions require the maintainer to have configured a signing
+key and deployed the signed repository; merging the signing code alone is not
+enough.
+
+Download the public signing key:
+
 ```shell
-echo "deb [trusted=yes arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" \
+sudo apt install -y ca-certificates curl gnupg
+sudo install -d -m 0755 /etc/apt/keyrings
+key_file="$(mktemp)"
+curl -fsSL https://chrisjbawden.github.io/cockpit-dockermanager/cockpit-dockermanager.asc \
+  -o "$key_file"
+gpg --show-keys --with-fingerprint "$key_file"
+```
+
+Compare the full fingerprint with the maintainer's fingerprint published through
+a trusted channel. Do not import the key if the fingerprint is unavailable or
+does not match. Once verified, install the key and configure the repository:
+
+```shell
+sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/cockpit-dockermanager.gpg \
+  "$key_file"
+sudo chmod 0644 /etc/apt/keyrings/cockpit-dockermanager.gpg
+rm "$key_file"
+
+echo "deb [signed-by=/etc/apt/keyrings/cockpit-dockermanager.gpg arch=all] https://chrisjbawden.github.io/cockpit-dockermanager stable main" \
   | sudo tee /etc/apt/sources.list.d/cockpit-dockermanager.list
 
 sudo apt update
 sudo apt install dockermanager
 ```
+
+For existing installations, replace the old source entry with the command above;
+do not keep a second entry using `trusted=yes`. The signing key is trusted only
+for this repository, not globally. APT verifies signatures and package hashes
+normally; `signed-by` does not disable verification. If the key download or
+`apt update` fails, stop and resolve the signing or deployment problem rather
+than adding `trusted=yes` or allowing unauthenticated packages.
 <details>
   <summary><strong>Manual</strong></summary>
+
+Direct GitHub Release downloads do not use APT repository signature verification
+and are not individually signed by this workflow. Use the APT method above for
+verified installation.
 
 ```shell
 curl -L -o dockermanager.deb https://github.com/chrisjbawden/cockpit-dockermanager/releases/download/latest/dockermanager.deb && sudo dpkg -i dockermanager.deb
@@ -149,6 +187,68 @@ makepkg -si
 
 
 ---
+
+### APT repository signing (maintainers)
+
+APT verifies `InRelease` (or `Release.gpg`) and then the package hashes recorded
+in the signed metadata. Individual `.deb` signatures are not required.
+
+Configure signing before merging these changes into `main`, then run
+**Generate APT + RPM Repo Metadata** manually for the first signed publication.
+Without signing configuration, metadata generation fails safely and does not
+publish unsigned metadata.
+
+Create a dedicated key on a trusted machine, or use an existing suitable key:
+
+```shell
+gpg --quick-generate-key "DockerManager APT Signing" ed25519 sign 1y
+gpg --list-secret-keys --with-fingerprint
+```
+
+In **Settings > Secrets and variables > Actions** of the repository that
+publishes the APT site, configure:
+
+- Repository secret `APT_SIGNING_PRIVATE_KEY`: the ASCII-armored private signing
+  key, exported securely with `gpg --armor --export-secret-keys FULL_FINGERPRINT`.
+- Repository secret `APT_SIGNING_PASSPHRASE`: its passphrase (omit for an
+  unencrypted key).
+- Repository variable `APT_SIGNING_KEY_FINGERPRINT`: the full primary key
+  fingerprint, without spaces, from `gpg --list-secret-keys --with-fingerprint`.
+
+Use a dedicated signing key with a signing-capable key or subkey. Keep the
+private key out of the repository and logs, limit access to these secrets, and
+retain a secure backup. Publish the public fingerprint through a trusted channel
+so users can verify the downloaded key before importing it.
+
+The workflow exports only the selected public key to
+`docs/cockpit-dockermanager.asc`, signs both metadata formats, and verifies both
+signatures before committing or deploying. Missing secrets, an unavailable key,
+or a signing failure stop publication. The temporary GPG home is removed on exit.
+The Pages workflow also verifies the signatures before publishing, including
+when it is triggered by documentation changes.
+
+Ensure **Settings > Pages > Source** is set to **GitHub Actions**. After merging,
+run the metadata workflow manually and check the metadata and Pages runs. Confirm
+that the Pages site serves `cockpit-dockermanager.asc`,
+`dists/stable/InRelease`, and `dists/stable/Release.gpg` before advertising the
+new installation instructions. For a fork, enable GitHub Pages using GitHub
+Actions and replace the upstream base URL in the installation instructions with
+your fork's Pages URL. When rotating keys, distribute the new public key to
+clients before switching the signing fingerprint.
+
+#### Publishing new APT package versions
+
+Creating a GitHub Release does not automatically add its packages to the APT
+repository. The release-building workflows upload `.deb` and `.rpm` assets
+without individual signatures.
+
+To publish a new `.deb` through APT, add it to
+`docs/dists/stable/main/binary-all/` and push that change to `main`. This triggers
+metadata regeneration, GPG signing, verification, and Pages deployment.
+Once deployment succeeds, users can run `sudo apt update` and
+`sudo apt install dockermanager` to install the version with APT signature and
+package-hash verification. An already installed package can be updated with
+`sudo apt install --only-upgrade dockermanager`.
 
 ### Changelog
 
